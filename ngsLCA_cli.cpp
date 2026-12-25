@@ -44,7 +44,7 @@ pars *pars_init() {
     p->fixdb = 1;
     p->fixdb_explicit = 0;
     p->nthreads = 4;
-    p->weighttype = 0;
+    p->weighttype = 1;
     p->tempfolder = strdup("");
     p->ignore_errors = 0;
     p->useDump = 0;
