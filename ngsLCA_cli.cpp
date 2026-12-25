@@ -294,7 +294,7 @@ pars *get_pars(int argc, char **argv) {
 	else if (!strcasecmp("--useDump", key))
 	    p->useDump = atoi(val);
 	else if (!strcasecmp("--ignore_errors", key)||!strcasecmp("-i", key))
-	    p->ignore_errors++;
+	    p->ignore_errors = atoi(val);
 	else if (!strcasecmp("--rlens_flat_out", key)||!strcasecmp("-rfo", key))
 	  p->rlens_flat_out = atoi(val);
         else if (!strcasecmp("--temp", key)) {
