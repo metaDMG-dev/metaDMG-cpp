@@ -8,6 +8,7 @@
 #include <cstdlib>  // for atoi, exit, free, calloc, malloc
 #include <cstring>  // for strdup, strlen
 #include <stdint.h> // for int32_t
+#include <algorithm> // for find
 #include <map>      // for map
 #include <vector>   // for vector
 
@@ -61,7 +62,8 @@ static int write_getdamage_stats(char *onam,
                                  bam_hdr_t *hdr,
                                  damage *dmg,
                                  std::map<int, std::vector<float> > &gcconts,
-                                 std::map<int, std::vector<float> > &seqlens) {
+                                 std::map<int, std::vector<float> > &seqlens,
+                                 std::map<int, size_t> &readcounts) {
     char buf[1024];
     snprintf(buf, 1024, "%s.stat.gz", onam);
     fprintf(stderr, "\t-> Outputting overall statistic in file: \"%s\"\n", buf);
@@ -71,7 +73,7 @@ static int write_getdamage_stats(char *onam,
       fprintf(stderr, "\t-> Error problem opening file %s will exit\n", buf);
       return 1;
     }
-    gzprintf(fpstat, "taxid\tnreads\tmean_len\tvar_len\tmean_gc\tvar_gc\tlca\trank\n");
+    gzprintf(fpstat, "taxid\tnalign\tnreads\tmean_len\tvar_len\tmean_gc\tvar_gc\tlca\trank\n");
     for (std::map<int, std::vector<float> >::iterator it = gcconts.begin(); it != gcconts.end(); it++) {
         std::map<int, triple>::iterator it2 = dmg->assoc.find(it->first);
         if (it2 == dmg->assoc.end()) {
@@ -85,12 +87,13 @@ static int write_getdamage_stats(char *onam,
           gzclose(fpstat);
           return 1;
         }
+        const size_t nreads = readcounts[it->first];
         if (runmode == 1)
-          gzprintf(fpstat, "%s\t%lu\t%f\t%f\t%f\t%f\tNA\tNA\n", sam_hdr_tid2name(hdr, it->first), it2->second.nalign, mean(it3->second), var(it3->second), mean(it->second), var(it->second));
+          gzprintf(fpstat, "%s\t%zu\t%zu\t%f\t%f\t%f\t%f\tNA\tNA\n", sam_hdr_tid2name(hdr, it->first), it2->second.nalign, nreads, mean(it3->second), var(it3->second), mean(it->second), var(it->second));
         else if (runmode == 2)
-          gzprintf(fpstat, "%d\t%lu\t%f\t%f\t%f\t%f\tNA\tNA\n", it->first, it2->second.nalign, mean(it3->second), var(it3->second), mean(it->second), var(it->second));
+          gzprintf(fpstat, "%d\t%zu\t%zu\t%f\t%f\t%f\t%f\tNA\tNA\n", it->first, it2->second.nalign, nreads, mean(it3->second), var(it3->second), mean(it->second), var(it->second));
         else
-          gzprintf(fpstat, "global\t%lu\t%f\t%f\t%f\t%f\tNA\tNA\n", it2->second.nalign, mean(it3->second), var(it3->second), mean(it->second), var(it->second));
+          gzprintf(fpstat, "global\t%zu\t%zu\t%f\t%f\t%f\t%f\tNA\tNA\n", it2->second.nalign, nreads, mean(it3->second), var(it3->second), mean(it->second), var(it->second));
     }
 
     gzclose(fpstat);
@@ -112,6 +115,7 @@ static int process_getdamage_reads(htsFile *fp,
                                    std::map<int, int> *ref2tax,
                                    std::map<int, std::vector<float> > &gcconts,
                                    std::map<int, std::vector<float> > &seqlens,
+                                   std::map<int, size_t> &readcounts,
                                    const char *fname) {
     if (best_as != 0 && best_as != 1) {
         fprintf(stderr, "\t-> Error: best_as must be 0 or 1\n");
@@ -148,6 +152,8 @@ static int process_getdamage_reads(htsFile *fp,
             }
         }
 
+        // ids this read has already been counted for (a read counts once per id, however many alignments it has there)
+        std::vector<int> counted_refs;
         for (size_t i = 0; i < grouped_alignments.size(); i++) {
             if (best_as == 1) {
                 uint8_t *as_tag = bam_aux_get(grouped_alignments[i], "AS");
@@ -157,6 +163,10 @@ static int process_getdamage_reads(htsFile *fp,
             }
 
             dmg->damage_analysis(grouped_alignments[i], grouped_refs[i], 1);
+            if (std::find(counted_refs.begin(), counted_refs.end(), grouped_refs[i]) == counted_refs.end()) {
+                counted_refs.push_back(grouped_refs[i]);
+                readcounts[grouped_refs[i]]++;
+            }
 
             float mygc = gccontent(grouped_alignments[i]);
             float mylen = grouped_alignments[i]->core.l_qseq;
@@ -485,6 +495,7 @@ int main_getdamage(int argc, char **argv) {
     std::map<int, int> *ref2tax = NULL;
     int2int errmap;
     std::map<int, std::vector<float> > gcconts;
+    std::map<int, size_t> readcounts;
     std::map<int, std::vector<float> > seqlens;
     htsFormat *dingding2 = (htsFormat *)calloc(1, sizeof(htsFormat));
 
@@ -583,12 +594,12 @@ int main_getdamage(int argc, char **argv) {
     }
 
     dmg = new damage(args.printLength, args.nthreads, 0);
-    rc = process_getdamage_reads(fp, hdr, b, dmg, args.minLength, args.editdistMin, args.editdistMax, args.minAni, args.maxAni, args.maxdust, args.best_as, args.runmode, ref2tax, gcconts, seqlens, args.fname);
+    rc = process_getdamage_reads(fp, hdr, b, dmg, args.minLength, args.editdistMin, args.editdistMax, args.minAni, args.maxAni, args.maxdust, args.best_as, args.runmode, ref2tax, gcconts, seqlens, readcounts, args.fname);
     if (rc != 0)
       goto cleanup;
 
     write_getdamage_outputs(args, hdr, dmg);
-    rc = write_getdamage_stats(args.onam, args.runmode, hdr, dmg, gcconts, seqlens);
+    rc = write_getdamage_stats(args.onam, args.runmode, hdr, dmg, gcconts, seqlens, readcounts);
     if (rc != 0)
       goto cleanup;
 cleanup:

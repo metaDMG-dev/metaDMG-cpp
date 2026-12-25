@@ -126,7 +126,7 @@ test_getdamage() {
         --min_length 35 --print_length 5 \
         --out_prefix output/test_getdamage_taxid "${BAM}"
 
-    assert_gzip_contains output/test_getdamage_taxid.stat.gz $'taxid\tnreads\tmean_len\tvar_len\tmean_gc\tvar_gc\tlca\trank'
+    assert_gzip_contains output/test_getdamage_taxid.stat.gz $'taxid\tnalign\tnreads\tmean_len\tvar_len\tmean_gc\tvar_gc\tlca\trank'
     assert_gzip_not_contains output/test_getdamage_taxid.stat.gz $'global\t'
 }
 
@@ -362,19 +362,19 @@ test_data2_getdamage() {
         --maxdust 0 --min_length 0 --print_length 5 \
         --out_prefix output_data2_gd/sam2_taxid_maxdust0 data2/sam2.sam
 
-    assert_gzip_contains output_data2_gd/sam2.stat.gz $'ref1\t1\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
-    assert_gzip_contains output_data2_gd/sam2.stat.gz $'ref2\t1\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
-    assert_gzip_contains output_data2_gd/sam2.stat.gz $'ref3\t1\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
+    assert_gzip_contains output_data2_gd/sam2.stat.gz $'ref1\t1\t1\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
+    assert_gzip_contains output_data2_gd/sam2.stat.gz $'ref2\t1\t1\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
+    assert_gzip_contains output_data2_gd/sam2.stat.gz $'ref3\t1\t1\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
     assert_gzip_contains output_data2_gd/sam2.rlens.gz $'0\t30:1'
     assert_gzip_contains output_data2_gd/sam2.rlens.gz $'1\t30:1'
     assert_gzip_contains output_data2_gd/sam2.rlens.gz $'2\t30:1'
 
-    assert_gzip_contains output_data2_gd/sam3.stat.gz $'ref1\t2\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
-    assert_gzip_contains output_data2_gd/sam3.stat.gz $'ref2\t1\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
+    assert_gzip_contains output_data2_gd/sam3.stat.gz $'ref1\t2\t2\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
+    assert_gzip_contains output_data2_gd/sam3.stat.gz $'ref2\t1\t1\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
     assert_gzip_contains output_data2_gd/sam3.rlens.gz $'0\t30:2'
     assert_gzip_contains output_data2_gd/sam3.rlens.gz $'1\t30:1'
 
-    assert_gzip_contains output_data2_gd/sam5.stat.gz $'ref1\t1\t607.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
+    assert_gzip_contains output_data2_gd/sam5.stat.gz $'ref1\t1\t1\t607.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
     assert_gzip_contains output_data2_gd/sam5.rlens.gz $'0\t607:1'
 
     if ! gzip -dc output_data2_gd/sam2_taxid_maxdust0.stat.gz \
@@ -426,9 +426,9 @@ EOF
         "${PRG}" getdamage --best_as 1 --run_mode 0 --min_length 0 --print_length 5 \
         --out_prefix output_data2_gd/as_best_tie "${sam_tie}"
 
-    assert_gzip_contains output_data2_gd/as_best_single.stat.gz $'global\t1\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
+    assert_gzip_contains output_data2_gd/as_best_single.stat.gz $'global\t1\t1\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
     assert_gzip_contains output_data2_gd/as_best_single.rlens.gz $'0\t30:1'
-    assert_gzip_contains output_data2_gd/as_best_tie.stat.gz $'global\t4\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
+    assert_gzip_contains output_data2_gd/as_best_tie.stat.gz $'global\t4\t1\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
     assert_gzip_contains output_data2_gd/as_best_tie.rlens.gz $'0\t30:4'
 
     run_logged "Running lca best_as single winner" \
@@ -491,9 +491,9 @@ test_filter_bdamage() {
     require_file output_data2_gd/filter_ref2.stat.gz || return 0
     require_file output_data2_gd/filter_ref2.rlens.gz || return 0
 
-    assert_gzip_contains output_data2_gd/filter_ref2.stat.gz $'ref2\t1\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
-    assert_gzip_not_contains output_data2_gd/filter_ref2.stat.gz $'ref1\t1\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
-    assert_gzip_not_contains output_data2_gd/filter_ref2.stat.gz $'ref3\t1\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
+    assert_gzip_contains output_data2_gd/filter_ref2.stat.gz $'ref2\t1\t1\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
+    assert_gzip_not_contains output_data2_gd/filter_ref2.stat.gz $'ref1\t1\t1\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
+    assert_gzip_not_contains output_data2_gd/filter_ref2.stat.gz $'ref3\t1\t1\t30.000000\t0.000000\t0.000000\t0.000000\tNA\tNA'
 
     assert_gzip_contains output_data2_gd/filter_ref2.rlens.gz $'1\t30:1'
     assert_gzip_not_contains output_data2_gd/filter_ref2.rlens.gz $'0\t30:1'

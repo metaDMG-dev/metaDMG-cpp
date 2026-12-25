@@ -93,8 +93,8 @@ The complete specification is shown below.
   Quotes in \texttt{lca} and \texttt{taxa\_path} preserve names/ranks that may contain spaces.
   The number of tab-separated columns is fixed across reads.}
 \end{table}
-\section{.stat}\label{sec:stat}
-Very simple tabseperated flatfile
+\section{.stat (lca)}\label{sec:stat}
+Written by \emph{lca}. Very simple tabseperated flatfile
 \begin{enumerate}
 \item taxid
 \item Number of supporting reads
@@ -114,6 +114,37 @@ The current header is:
 taxid nreads mean_len var_len mean_gc var_gc mean_dust var_dust
 mean_nspec var_nspec lca rank
 \end{verbatim}
+\section{.stat (getdamage)}\label{sec:statgetdamage}
+Written by \emph{getdamage}. Tabseperated flatfile with one line per
+id. The id depends on the run mode: \texttt{global} for
+\texttt{--run\_mode 0}, the reference name for \texttt{--run\_mode 1}
+and the taxid for \texttt{--run\_mode 2}.
+\begin{enumerate}
+\item id
+\item nalign: number of alignments used for the id
+\item nreads: number of reads with at least one alignment used for the id. A
+  read with several alignments to the same id is counted once.
+\item Mean length of the alignments
+\item Variance of the length of the alignments
+\item Mean gccontent of the alignments
+\item Variance of the gccontent of the alignments
+\item lca (always NA)
+\item rank (always NA)
+\end{enumerate}
+The current header is:
+\begin{verbatim}
+taxid nalign nreads mean_len var_len mean_gc var_gc lca rank
+\end{verbatim}
+Reads are recognised by their read name in consecutive alignments, so
+nreads is only exact when all alignments of a read are next to each other in
+the input (for example a name sorted BAM). In a coordinate sorted BAM a read
+whose alignments are not adjacent is counted more than once.
+
+The means and variances are computed from at most the first 1,000,000
+alignments for each id.
+
+Before nreads was added, the second column was called nreads but held the
+number of alignments.
 \section{Read-selection BAM files}
 The LCA command writes BAM files with the same header as the input alignment
 file when the corresponding options are enabled. With output prefix

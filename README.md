@@ -167,6 +167,15 @@ Options:
   -z/--rlens_flat_out	write flat read-length bin output (0/1, default: 0)
   -h/--help		show this help page
 ```
+
+`getdamage` writes `<out_prefix>.bdamage.gz`, `<out_prefix>.rlens.gz` and `<out_prefix>.stat.gz`. The `.stat.gz` file has the header
+
+```
+taxid	nalign	nreads	mean_len	var_len	mean_gc	var_gc	lca	rank
+```
+
+`nalign` is the number of alignments and `nreads` the number of reads used for each id (a read with several alignments to the same id counts once). `nreads` assumes that the alignments of a read are adjacent, as in a name sorted BAM. See `doc/formats.tex` for details.
+
 ## metaDMG LCA analyses
 
 
