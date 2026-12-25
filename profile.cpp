@@ -413,20 +413,23 @@ void damage::bwrite(char *fname,int FLAT_OUT = 0) {
     BGZF *fp = my_bgzf_open(onam, nthreads);
     my_bgzf_write(fp, &MAXLENGTH, sizeof(int));
 
+    int nalign_overflow_warnings = 0;
     for (std::map<int, triple>::iterator it = assoc.begin(); it != assoc.end(); it++) {
         if (it->second.nalign == 0)  // should never happen
             continue;
         my_bgzf_write(fp, &it->first, sizeof(int));
+	// The bdamage format stores the alignment count as int32; clamp larger counts
 	int32_t nalign_out;
-	
-	if (it->second.nalign > std::numeric_limits<int32_t>::max()) {
-	  fprintf(stderr, "nalign overflow\n");
-	  exit(1);
-	}
-	
-	nalign_out = static_cast<int32_t>(it->second.nalign); 
+	if (it->second.nalign > (size_t)std::numeric_limits<int32_t>::max()) {
+	  if (nalign_overflow_warnings < 3) {
+	    fprintf(stderr, "\t-> Warning: id %d has %zu alignments, more than the bdamage format can store; writing %d instead\n",
+		    it->first, it->second.nalign, std::numeric_limits<int32_t>::max());
+	    nalign_overflow_warnings++;
+	  }
+	  nalign_out = std::numeric_limits<int32_t>::max();
+	} else
+	  nalign_out = static_cast<int32_t>(it->second.nalign);
 
-	
         my_bgzf_write(fp, &nalign_out, sizeof(int));
         for (int l = 0; l < MAXLENGTH; l++)
             my_bgzf_write(fp, it->second.mm5pF[l], sizeof(float) * 16);
