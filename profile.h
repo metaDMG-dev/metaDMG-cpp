@@ -18,7 +18,7 @@
 #define bam_is_failed(b) (bam_is_qcfailed(b) || bam_is_rmdup(b) || bam_is_supp(b))
 
 typedef struct {
-  size_t nreads;
+  size_t nalign;  // number of alignments
   float **mm5pF;
   float **mm3pF;
   size_t *rlens; //this is the counts. Not hashmap to speed up things
@@ -67,7 +67,7 @@ typedef struct {
 } mydataD;
 
 typedef struct {
-    int nreads;  // this is nalignements
+    int nreads;  // number of reads (from the lca stat file)
     double *data;
 } mydata2;
 

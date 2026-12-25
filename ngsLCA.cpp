@@ -181,7 +181,7 @@ float var(std::vector<float> &vec) {
 
 // int2int lcadist;
 typedef struct {
-    int nalignments;
+    int nreads;
     std::vector<float> readlengths;
     std::vector<float> gccontents;
     std::vector<float> dustscores;
@@ -194,14 +194,14 @@ void adder(int taxid, int readlengths, float gccontent, float dustscore, float n
     std::map<int, lcatriplet>::iterator it = lcastat.find(taxid);
     if (it == lcastat.end()) {
         lcatriplet tmp;
-        tmp.nalignments = 1;
+        tmp.nreads = 1;
         tmp.readlengths.push_back(readlengths);
         tmp.gccontents.push_back(gccontent);
         tmp.dustscores.push_back(dustscore);
         tmp.nspecies.push_back(nspec);
         lcastat[taxid] = tmp;
     } else {
-        it->second.nalignments = it->second.nalignments + 1;
+        it->second.nreads = it->second.nreads + 1;
         it->second.readlengths.push_back(readlengths);
         it->second.gccontents.push_back(gccontent);
         it->second.dustscores.push_back(dustscore);
@@ -1056,7 +1056,7 @@ int main_lca(int argc, char **argv) {
         for (std::map<int, lcatriplet>::iterator it = lcastat.begin(); it != lcastat.end(); it++) {
             lcatriplet tmp = it->second;
             gzprintf(p->fp_lcadist, "%d\t%d\t%f\t%f\t%f\t%f\t%f\t%f\t%f\t%f",
-                     it->first, tmp.nalignments,
+                     it->first, tmp.nreads,
                      mean(tmp.readlengths), var(tmp.readlengths),
                      mean(tmp.gccontents), var(tmp.gccontents),
                      mean(tmp.dustscores), var(tmp.dustscores),

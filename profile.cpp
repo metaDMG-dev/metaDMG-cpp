@@ -358,9 +358,9 @@ int damage::damage_analysis(bam1_t *b, int which, float incval) {
     mysuperduper_function(it->second, it->second.rlens_m, new_m);
   }
   
-  it->second.nreads++;
+  it->second.nalign++;
   it->second.rlens[rlen]++;
-  //  fprintf(stderr,"er vi her fprintf%zu rlen: %zu\n",it->second.nreads,rlen);
+  //  fprintf(stderr,"er vi her fprintf%zu rlen: %zu\n",it->second.nalign,rlen);
   reconstructRefWithPosHTS(b, reconstructedReference, reconstructedTemp);
   increaseCounters(b, reconstructedReference.first->s, minQualBase, MAXLENGTH, it->second.mm5pF, it->second.mm3pF, incval);
   return 0;
@@ -378,16 +378,16 @@ void damage::write(char *fname, bam_hdr_t *hdr) {
     BGZF *fp = my_bgzf_open(onam, nthreads);
 
     for (std::map<int, triple>::iterator it = assoc.begin(); it != assoc.end(); it++) {
-        if (it->second.nreads == 0)  // should never happen
+        if (it->second.nalign == 0)  // should never happen
             continue;
         if (hdr != NULL){
 	  if (it->first < 0 || it->first >= hdr->n_targets) {
 	    fprintf(stderr, "Invalid target index: %d\n", it->first);
 	    exit(1);
 	  }
-	  ksprintf(&kstr, "%s\t%zu", hdr->target_name[it->first], it->second.nreads);
+	  ksprintf(&kstr, "%s\t%zu", hdr->target_name[it->first], it->second.nalign);
         }else
-            ksprintf(&kstr, "%zu", it->second.nreads);
+            ksprintf(&kstr, "%zu", it->second.nalign);
         for (int l = 0; l < MAXLENGTH; l++) {
             for (int i = 0; i < 16; i++)
                 ksprintf(&kstr, "\t%.0f", it->second.mm5pF[l][i]);
@@ -414,20 +414,20 @@ void damage::bwrite(char *fname,int FLAT_OUT = 0) {
     my_bgzf_write(fp, &MAXLENGTH, sizeof(int));
 
     for (std::map<int, triple>::iterator it = assoc.begin(); it != assoc.end(); it++) {
-        if (it->second.nreads == 0)  // should never happen
+        if (it->second.nalign == 0)  // should never happen
             continue;
         my_bgzf_write(fp, &it->first, sizeof(int));
-	int32_t nreads_out;
+	int32_t nalign_out;
 	
-	if (it->second.nreads > std::numeric_limits<int32_t>::max()) {
-	  fprintf(stderr, "nreads overflow\n");
+	if (it->second.nalign > std::numeric_limits<int32_t>::max()) {
+	  fprintf(stderr, "nalign overflow\n");
 	  exit(1);
 	}
 	
-	nreads_out = static_cast<int32_t>(it->second.nreads); 
+	nalign_out = static_cast<int32_t>(it->second.nalign); 
 
 	
-        my_bgzf_write(fp, &nreads_out, sizeof(int));
+        my_bgzf_write(fp, &nalign_out, sizeof(int));
         for (int l = 0; l < MAXLENGTH; l++)
             my_bgzf_write(fp, it->second.mm5pF[l], sizeof(float) * 16);
 
@@ -447,7 +447,7 @@ void damage::bwrite(char *fname,int FLAT_OUT = 0) {
     else
       ksprintf(&kstr3000,"ID\trlen\tcount\n");
     for (std::map<int, triple>::iterator it = assoc.begin(); it != assoc.end(); it++) {
-        if (it->second.nreads == 0)  // should never happen
+        if (it->second.nalign == 0)  // should never happen
             continue;
 	if(FLAT_OUT==0)
 	  ksprintf(&kstr3000,"%d",it->first);
@@ -596,7 +596,7 @@ int main(int argc, char *argv[]) {
     sam_hdr_destroy(h);
     bam_destroy1(b);
     sam_close(fp);
-    fprintf(stderr, "nreads: %zu\n", dmg->assoc.begin()->second.nreads);
+    fprintf(stderr, "nalign: %zu\n", dmg->assoc.begin()->second.nalign);
     std::map<int,triple>::iterator it = dmg->assoc.begin();
     assert(it!=dmg->assoc.end());
     triple trpl = it->second;
