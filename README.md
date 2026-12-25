@@ -205,7 +205,7 @@ Options:
   --best_as		<0|1> keep only alignments with the best AS score per read; ties are kept. If enabled, AS tag is required.
   --fix_ncbi		<0|1> (default: 1) fixes ncbi taxonomy naming issue
   --discard 		<INT> Discard is a BAM/SAM flag bitmask: any read whose SAM FLAG shares a bit with <INT> is skipped before LCA/damage estimation. This mirrors the logic of samtools view -F <mask>.
-  --how_many		integer for number of positions that are printed in the substitution matrix
+  --how_many		integer for number of positions that are printed in the substitution matrix (default: 5)
   --lca_rank		(default: species) Can be family/genus/species. This function makes the summary statistics to be calculated for reads unique to the specified taxonomic rank, rather than summing up the tree from species. 
   --used_reads		<0|1> (default: 1) Controls whether metaDMG writes a BAM file containing the reads that passed all filters and were actually used for damage/LCA calculations.
   --famout		<0|1> (default: 1) Writes alignments for read groups whose LCA is family or a more specific rank to <out_prefix>.famoutreads.bam. Set to 0 to disable this output.
@@ -215,7 +215,7 @@ Options:
   --no_rank2species	<0|1> (default: 0) Controls how NCBI “no rank” nodes are treated when mapping taxonomic ranks to internal levels:
 	1: treat "no rank" as if it were species level for the internal rank→level mapping (i.e., assign it the same level value as "species"). This is implemented in setlevels(…) by inserting "no rank" with the species level
 	0: do not remap "no rank"; it won’t get a defined level from rank2level(…) (and is handled separately).
-  --skip_no_rank	<0|1> (default: 0) Tells the LCA code whether to skip “no rank” nodes entirely during traversal/aggregation.
+  --skip_no_rank	<0|1> (default: 1) Tells the LCA code whether to skip “no rank” nodes entirely during traversal/aggregation.
 	1: skip “no rank” entries (the default)
 	0: keep “no rank” nodes in the lineage
   --weight_type		<0|1> (default: 1) controls how multi‑mapped reads are weighted when metaDMG aggregates mismatch (damage) counts up the taxonomy during the LCA step
