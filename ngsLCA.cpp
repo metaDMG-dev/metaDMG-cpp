@@ -947,6 +947,10 @@ int main_lca(int argc, char **argv) {
         fprintf(stderr, "  --threads INT            (default: 4)\n");
         fprintf(stderr, "  --used_reads <0|1>       (default: 1)\n");
         fprintf(stderr, "  --famout <0|1>           (default: 1)\n");
+        fprintf(stderr, "Damage options:\n");
+        fprintf(stderr, "  --weight_type <0|1>      (default: 1) weight of each alignment in the damage counts\n");
+        fprintf(stderr, "                           0: every alignment counts 1 (a read with k alignments counts k)\n");
+        fprintf(stderr, "                           1: every alignment counts 1/k (each read counts 1 in total)\n");
         fprintf(stderr, "Version: %s\n\n", METADAMAGE_VERSION);
         return 0;
     }
