@@ -52,7 +52,6 @@ double *getval(std::map<int, double *> &retmap, int2intvec &child, int taxid, in
 
     return ret;
 }
-int INT_WARN = 1;
 
 
 //apparantly there is an issue when data is not only leaf.
@@ -82,10 +81,6 @@ std::map<int,mydataD> getval_full_norec(std::map<int, mydataD> &retmap, int2int 
        
        target.nal += data.nal;
        
-       if (target.nal > INT_MAX && INT_WARN) {
-	 fprintf(stderr, "\t-> Potential issue, sum of alignment counts exceeds INT_MAX\n");
-	 INT_WARN = 0;
-       }
        
        for (int i = 0; i < 16 * howmany; ++i) {
 	 target.fwD[i] += data.fwD[i];
@@ -293,14 +288,15 @@ int main_print(int argc, char **argv) {
         }
     }
 
-    int printlength;
-    if (bgzf_read(bgfp, &printlength, sizeof(int)) != sizeof(int)) {
-      fprintf(stderr, "\t-> Error: failed to read expected number of bytes from bgzf file, will exit\n");
+    int version, printlength;
+    if (bdamage_read_header(bgfp, &version, &printlength) != 0) {
+      fprintf(stderr, "\t-> Error: failed to read the header of bdamage file: %s, will exit\n", infile);
       exit(1);
     }
     fprintf(stderr, "\t-> printlength(howmany) from inputfile: %d\n", printlength);
 
-    int ref_nreads[2];
+    int ref_id;
+    size_t ref_nal;
 
     if (ctga == 0) {
         if (hdr != NULL)
@@ -314,16 +310,16 @@ int main_print(int argc, char **argv) {
 
     float data[16];
     while (1) {
-        int nread = bgzf_read(bgfp, ref_nreads, 2 * sizeof(int));
+        int rc = bdamage_read_record_header(bgfp, version, &ref_id, &ref_nal);
+        if (rc == 0)
+            break;
+	if (rc < 0) {
+	  fprintf(stderr, "\t-> Error: truncated or corrupt record in bdamage file, will exit\n");
+	  exit(1);
+	}
 	double *ctgas = (double *)malloc(2 * printlength * sizeof(double));
 	if (ctgas == NULL) {
 	  fprintf(stderr, "\t-> Error: failed to allocate memory for ctgas, will exit\n");
-	  exit(1);
-	}
-        if (nread == 0)
-            break;
-	if (nread != 2 * sizeof(int)) {
-	  fprintf(stderr, "\t-> Error: unexpected number of bytes read (nread != 2*sizeof(int)), will exit\n");
 	  exit(1);
 	}
         for (int at = 0; at < printlength; at++) {
@@ -334,22 +330,22 @@ int main_print(int argc, char **argv) {
 	    
             if (at >= howmany)
                 continue;
-            if (search == -1 || search == ref_nreads[0]) {
+            if (search == -1 || search == ref_id) {
                 if (ctga == 0) {
                     if (hdr != NULL)
-                        fprintf(stdout, "%s\t%d\t5\'\t%d", hdr->target_name[ref_nreads[0]], ref_nreads[1], at);
+                        fprintf(stdout, "%s\t%zu\t5\'\t%d", hdr->target_name[ref_id], ref_nal, at);
                     else if (infile_names != NULL) {
-                        int2char::iterator itt = name_map.find(ref_nreads[0]);
+                        int2char::iterator itt = name_map.find(ref_id);
                         if (itt == name_map.end()) {
-                            fprintf(stderr, "\t-> Problem finding taxid: \'%d' in namedatabase: \'%s\'\n", ref_nreads[0], infile_names);
+                            fprintf(stderr, "\t-> Problem finding taxid: \'%d' in namedatabase: \'%s\'\n", ref_id, infile_names);
                             exit(0);
                         }
-                        fprintf(stdout, "\"%s\"\t%d\t5\'\t%d", itt->second, ref_nreads[1], at);
+                        fprintf(stdout, "\"%s\"\t%zu\t5\'\t%d", itt->second, ref_nal, at);
                     } else
-                        fprintf(stdout, "%d\t%d\t5\'\t%d", ref_nreads[0], ref_nreads[1], at);
+                        fprintf(stdout, "%d\t%zu\t5\'\t%d", ref_id, ref_nal, at);
                 } else {
                     if (at == 0)
-                        fprintf(stdout, "%d\t%d", ref_nreads[0], ref_nreads[1]);
+                        fprintf(stdout, "%d\t%zu", ref_id, ref_nal);
                 }
                 if (countout == 1) {
                     for (int i = 0; i < 16; i++)
@@ -378,7 +374,7 @@ int main_print(int argc, char **argv) {
                 }
             }
         }
-        if (search == -1 || search == ref_nreads[0]) {
+        if (search == -1 || search == ref_id) {
             if (ctga == 1) {
                 for (int i = 0; i < printlength; i++)
                     fprintf(stdout, "\t%f", ctgas[i]);
@@ -392,19 +388,19 @@ int main_print(int argc, char **argv) {
 	  }
             if (at >= howmany)
                 continue;
-            if (search == -1 || search == ref_nreads[0]) {
+            if (search == -1 || search == ref_id) {
                 if (ctga == 0) {
                     if (hdr != NULL)
-                        fprintf(stdout, "%s\t%d\t3\'\t%d", hdr->target_name[ref_nreads[0]], ref_nreads[1], at);
+                        fprintf(stdout, "%s\t%zu\t3\'\t%d", hdr->target_name[ref_id], ref_nal, at);
                     else if (infile_names != NULL) {
-                        int2char::iterator itt = name_map.find(ref_nreads[0]);
+                        int2char::iterator itt = name_map.find(ref_id);
                         if (itt == name_map.end()) {
-                            fprintf(stderr, "\t-> Problem finding taxid: \'%d' in namedatabase: \'%s\'\n", ref_nreads[0], infile_names);
+                            fprintf(stderr, "\t-> Problem finding taxid: \'%d' in namedatabase: \'%s\'\n", ref_id, infile_names);
                             exit(0);
                         }
-                        fprintf(stdout, "\"%s\"\t%d\t3\'\t%d", itt->second, ref_nreads[1], at);
+                        fprintf(stdout, "\"%s\"\t%zu\t3\'\t%d", itt->second, ref_nal, at);
                     } else
-                        fprintf(stdout, "%d\t%d\t3\'\t%d", ref_nreads[0], ref_nreads[1], at);
+                        fprintf(stdout, "%d\t%zu\t3\'\t%d", ref_id, ref_nal, at);
                 }
                 if (countout == 1) {
                     for (int i = 0; i < 16; i++)
@@ -432,7 +428,7 @@ int main_print(int argc, char **argv) {
                 }
             }
         }
-        if (search == -1 || search == ref_nreads[0]) {
+        if (search == -1 || search == ref_id) {
             if (ctga == 1) {
                 for (int i = 0; i < printlength; i++)
                     fprintf(stdout, "\t%f", ctgas[printlength + i]);
@@ -785,7 +781,7 @@ int main_print_ugly(int argc, char **argv) {
             itc = name_map.find(it->first);
             if (itc != name_map.end())
                 myname = itc->second;
-            gzprintf(fpfpfp, "%d\t\"%s\"\t\"%s\"\t%d\t%d\t%f\t%f\t%f\t%f", it->first, myname, myrank, nalign, it->second.nreads, it->second.data[0], it->second.data[1], it->second.data[2], it->second.data[3]);
+            gzprintf(fpfpfp, "%d\t\"%s\"\t\"%s\"\t%zu\t%zu\t%f\t%f\t%f\t%f", it->first, myname, myrank, nalign, it->second.nreads, it->second.data[0], it->second.data[1], it->second.data[2], it->second.data[3]);
 
 	    print_chain(kstr, it->first, parent, rank, name_map,1);
 	    gzwrite(fpfpfp,kstr->s,kstr->l);

@@ -132,6 +132,14 @@ Resolve by reference/accession:
 ./metaDMG-cpp filter_bdamage in.bdamage.gz --resolve ACC123 --acc2tax acc2taxid.map.gz --out_prefix subset
 ```
 
+Filter on the number of alignments in each entry:
+```
+./metaDMG-cpp filter_bdamage in.bdamage.gz --min_nalign 100 --out_prefix subset
+```
+`--min_nalign` and `--max_nalign` were called `--min_reads` and `--max_reads`; the old names still work, but the count is alignments, not reads.
+
+`filter_bdamage` reads both bdamage versions and always writes version 1 (see `doc/formats.tex`).
+
 Companion files (`stat` and `rlens`):
 - Auto-detected by prefix when omitted: `X.bdamage.gz` -> `X.stat.gz` and `X.rlens.gz`.
 - Can be set explicitly: `--stat file.stat.gz --rlens file.rlens.gz`.

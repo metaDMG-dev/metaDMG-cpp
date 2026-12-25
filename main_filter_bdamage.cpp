@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "main_filter_bdamage.h"
+#include "profile.h"  // for bdamage_read_header, bdamage_write_header
 #include "shared.h"
 
 struct filter_bdamage_args {
@@ -26,8 +27,8 @@ struct filter_bdamage_args {
     char *nodes_file;
     char *stat_infile;
     char *rlens_infile;
-    int min_reads;
-    int max_reads;
+    long long min_nalign;  // -1: no limit
+    long long max_nalign;  // -1: no limit
     int nthreads;
     int exclude;
     int strict_resolve;
@@ -53,8 +54,8 @@ static int usage_filter_bdamage(FILE *fp) {
     fprintf(fp, "  --rlens FILE            companion rlens.gz to filter (auto-inferred if omitted)\n");
     fprintf(fp, "  --strict_resolve INT    1: fail on unresolved selectors (default), 0: ignore\n");
     fprintf(fp, "  --exclude               exclude listed ids/selectors instead of including\n");
-    fprintf(fp, "  --min_reads INT         keep entries with nreads >= INT\n");
-    fprintf(fp, "  --max_reads INT         keep entries with nreads <= INT\n");
+    fprintf(fp, "  --min_nalign INT        keep entries with at least INT alignments (alias --min_reads)\n");
+    fprintf(fp, "  --max_nalign INT        keep entries with at most INT alignments (alias --max_reads)\n");
     fprintf(fp, "  -h/--help               show this help\n");
     fprintf(fp, "\nOutput:\n");
     fprintf(fp, "  <out_prefix>.bdamage.gz\n");
@@ -64,7 +65,7 @@ static int usage_filter_bdamage(FILE *fp) {
     fprintf(fp, "  ./metaDMG-cpp filter_bdamage in.bdamage.gz --id 11 --out_prefix subset\n");
     fprintf(fp, "  ./metaDMG-cpp filter_bdamage in.bdamage.gz --resolve ref2 --bam reads.bam --out_prefix subset\n");
     fprintf(fp, "  ./metaDMG-cpp filter_bdamage in.bdamage.gz --resolve ACC123 --acc2tax acc2taxid.map.gz --nodes nodes.dmp.gz --out_prefix subset\n");
-    fprintf(fp, "  ./metaDMG-cpp filter_bdamage in.bdamage.gz --id_list 2,10,42 --exclude --min_reads 100 --out_prefix subset\n");
+    fprintf(fp, "  ./metaDMG-cpp filter_bdamage in.bdamage.gz --id_list 2,10,42 --exclude --min_nalign 100 --out_prefix subset\n");
     return 0;
 }
 
@@ -79,12 +80,25 @@ static filter_bdamage_args init_filter_bdamage_args() {
     args.nodes_file = NULL;
     args.stat_infile = NULL;
     args.rlens_infile = NULL;
-    args.min_reads = -1;
-    args.max_reads = -1;
+    args.min_nalign = -1;
+    args.max_nalign = -1;
     args.nthreads = 4;
     args.exclude = 0;
     args.strict_resolve = 1;
     return args;
+}
+
+static int parse_long_long(const char *txt, long long *out) {
+    if (txt == NULL || out == NULL)
+        return 1;
+
+    errno = 0;
+    char *end = NULL;
+    long long val = strtoll(txt, &end, 10);
+    if (end == txt || *end != '\0' || errno != 0)
+        return 1;
+    *out = val;
+    return 0;
 }
 
 static int parse_int(const char *txt, int *out) {
@@ -266,18 +280,19 @@ static int parse_filter_bdamage_args(int argc, char **argv, filter_bdamage_args 
             args.strict_resolve = atoi(argv[++i]);
         } else if (!strcasecmp(argv[i], "--exclude")) {
             args.exclude = 1;
-        } else if (!strcasecmp(argv[i], "--min_reads")) {
-            if (i + 1 >= argc) {
-                fprintf(stderr, "\t-> Error: missing value for --min_reads\n");
+        } else if (!strcasecmp(argv[i], "--min_nalign") || !strcasecmp(argv[i], "--min_reads")) {
+            // --min_reads is the old name; the bdamage count is alignments, not reads
+            if (i + 1 >= argc || parse_long_long(argv[i + 1], &args.min_nalign) != 0) {
+                fprintf(stderr, "\t-> Error: missing or invalid value for %s\n", argv[i]);
                 return 1;
             }
-            args.min_reads = atoi(argv[++i]);
-        } else if (!strcasecmp(argv[i], "--max_reads")) {
-            if (i + 1 >= argc) {
-                fprintf(stderr, "\t-> Error: missing value for --max_reads\n");
+            i++;
+        } else if (!strcasecmp(argv[i], "--max_nalign") || !strcasecmp(argv[i], "--max_reads")) {
+            if (i + 1 >= argc || parse_long_long(argv[i + 1], &args.max_nalign) != 0) {
+                fprintf(stderr, "\t-> Error: missing or invalid value for %s\n", argv[i]);
                 return 1;
             }
-            args.max_reads = atoi(argv[++i]);
+            i++;
         } else if (argv[i][0] == '-') {
             fprintf(stderr, "\t-> Error: unknown option: %s\n", argv[i]);
             return 1;
@@ -300,16 +315,16 @@ static int parse_filter_bdamage_args(int argc, char **argv, filter_bdamage_args 
         fprintf(stderr, "\t-> Error: --threads must be >= 1\n");
         return 1;
     }
-    if (args.min_reads < -1) {
-        fprintf(stderr, "\t-> Error: --min_reads must be -1 or greater\n");
+    if (args.min_nalign < -1) {
+        fprintf(stderr, "\t-> Error: --min_nalign must be -1 or greater\n");
         return 1;
     }
-    if (args.max_reads < -1) {
-        fprintf(stderr, "\t-> Error: --max_reads must be -1 or greater\n");
+    if (args.max_nalign < -1) {
+        fprintf(stderr, "\t-> Error: --max_nalign must be -1 or greater\n");
         return 1;
     }
-    if (args.min_reads != -1 && args.max_reads != -1 && args.min_reads > args.max_reads) {
-        fprintf(stderr, "\t-> Error: --min_reads cannot be greater than --max_reads\n");
+    if (args.min_nalign != -1 && args.max_nalign != -1 && args.min_nalign > args.max_nalign) {
+        fprintf(stderr, "\t-> Error: --min_nalign cannot be greater than --max_nalign\n");
         return 1;
     }
     if (!(args.strict_resolve == 0 || args.strict_resolve == 1)) {
@@ -501,7 +516,7 @@ static int maybe_expand_ids_from_nodes(filter_bdamage_args &args) {
     return 0;
 }
 
-static int keep_entry(int id, int nreads, const filter_bdamage_args &args) {
+static int keep_entry(int id, size_t nalign, const filter_bdamage_args &args) {
     int keep = 1;
 
     if (!args.ids.empty()) {
@@ -509,9 +524,9 @@ static int keep_entry(int id, int nreads, const filter_bdamage_args &args) {
         keep = args.exclude ? !in_set : in_set;
     }
 
-    if (keep && args.min_reads != -1 && nreads < args.min_reads)
+    if (keep && args.min_nalign != -1 && nalign < (size_t)args.min_nalign)
         keep = 0;
-    if (keep && args.max_reads != -1 && nreads > args.max_reads)
+    if (keep && args.max_nalign != -1 && nalign > (size_t)args.max_nalign)
         keep = 0;
 
     return keep;
@@ -694,14 +709,14 @@ int main_filter_bdamage(int argc, char **argv) {
     snprintf(out_rlens, sizeof(out_rlens), "%s.rlens.gz", args.out_prefix);
 
     fprintf(stderr,
-            "\t-> filter_bdamage infile: %s out_prefix: %s ids: %zu selectors: %zu exclude: %d min_reads: %d max_reads: %d nthreads: %d\n",
+            "\t-> filter_bdamage infile: %s out_prefix: %s ids: %zu selectors: %zu exclude: %d min_nalign: %lld max_nalign: %lld nthreads: %d\n",
             args.infile,
             args.out_prefix,
             args.ids.size(),
             args.selectors.size(),
             args.exclude,
-            args.min_reads,
-            args.max_reads,
+            args.min_nalign,
+            args.max_nalign,
             args.nthreads);
     fprintf(stderr,
             "\t-> companions stat:%s rlens:%s\n",
@@ -725,21 +740,17 @@ int main_filter_bdamage(int argc, char **argv) {
         bgzf_mt(out, args.nthreads, 256);
     }
 
+    int version = 0;
     int printlength = 0;
-    if (bgzf_read(in, &printlength, sizeof(int)) != sizeof(int)) {
-        fprintf(stderr, "\t-> Error: failed to read printlength from input bdamage file\n");
-        bgzf_close(in);
-        bgzf_close(out);
-        return 1;
-    }
-    if (printlength <= 0) {
-        fprintf(stderr, "\t-> Error: invalid printlength in input bdamage file: %d\n", printlength);
+    if (bdamage_read_header(in, &version, &printlength) != 0) {
+        fprintf(stderr, "\t-> Error: failed to read header from input bdamage file\n");
         bgzf_close(in);
         bgzf_close(out);
         return 1;
     }
 
-    if (bgzf_write(out, &printlength, sizeof(int)) != sizeof(int)) {
+    // the output is always written in the current (version 1) format
+    if (bdamage_write_header(out, printlength) != 0) {
         fprintf(stderr, "\t-> Error: failed to write printlength to output bdamage file\n");
         bgzf_close(in);
         bgzf_close(out);
@@ -754,11 +765,12 @@ int main_filter_bdamage(int argc, char **argv) {
     size_t total = 0;
     size_t kept = 0;
     while (1) {
-        int ref_nreads[2];
-        const int nread = bgzf_read(in, ref_nreads, 2 * sizeof(int));
-        if (nread == 0)
+        int ref_id;
+        size_t ref_nal;
+        const int rc = bdamage_read_record_header(in, version, &ref_id, &ref_nal);
+        if (rc == 0)
             break;
-        if (nread != 2 * (int)sizeof(int)) {
+        if (rc < 0) {
             fprintf(stderr, "\t-> Error: truncated/corrupt bdamage file (record header)\n");
             bgzf_close(in);
             bgzf_close(out);
@@ -773,10 +785,10 @@ int main_filter_bdamage(int argc, char **argv) {
         }
 
         total++;
-        if (!keep_entry(ref_nreads[0], ref_nreads[1], args))
+        if (!keep_entry(ref_id, ref_nal, args))
             continue;
 
-        if (bgzf_write(out, ref_nreads, 2 * sizeof(int)) != 2 * sizeof(int)) {
+        if (bdamage_write_record_header(out, ref_id, ref_nal) != 0) {
             fprintf(stderr, "\t-> Error: failed writing record header to output bdamage file\n");
             bgzf_close(in);
             bgzf_close(out);
@@ -788,7 +800,7 @@ int main_filter_bdamage(int argc, char **argv) {
             bgzf_close(out);
             return 1;
         }
-        kept_ids.insert(ref_nreads[0]);
+        kept_ids.insert(ref_id);
         kept++;
     }
 
