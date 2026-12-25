@@ -165,7 +165,8 @@ test_dfit() {
         --nodes data/nodes.dmp.gz --showfits 2 --nopt 2 --nbootstrap 2 \
         --seed 12345 --lib ds --printboot 1 --out output/test_dfit_local
 
-    if ! gunzip -c output/test_dfit_local.boot.stat.gz | head -n 1 | \
+    # sed reads all input, so gunzip is not killed by SIGPIPE under pipefail (as with head -n 1)
+    if ! gunzip -c output/test_dfit_local.boot.stat.gz | sed -n '1p' | \
         grep -F $'taxid\tA_b\tq_b\tc_b\tphi_b\tsigmaD_old_b\tZfit_old_b\tsigmaD_new_b\tZfit_new_b' >/dev/null; then
         mark_fail "Bootstrap output is missing bootstrap-fit statistics"
     fi
