@@ -3,13 +3,13 @@ f3f0fd3fe160ef70818c062fe91127ce  output/test_aggregate.stat
 52809cf68ab3c17cc2b38824f6004391  output/test_dfit_global.dfit.fix
 # ce098a0f1a9a04a7722f2fb09402d7d7  output/test_dfit_local_10threads.dfit.fix
 # 7a7363a09607cacbad8c432fdd46b26e  output/test_dfit_local.dfit.fix
-783c885b2ee8ac6469ab070b972e73d8  output/test_getdamage_global.bdamage
+e3a85b7b9b23f6198188abba2869b5c3  output/test_getdamage_global.bdamage
 3398e353af15d1646228cb8bbaf4a5a8  output/test_getdamage_global.bdamage.tsv
 d79be42f25bf67588a3ae90c561e1c92  output/test_getdamage_global.stat
-71308047bbc8f703fdd65c798de91cfa  output/test_getdamage_local.bdamage
+13f1d5a75ab15cc7691881d6da57f755  output/test_getdamage_local.bdamage
 93ec5114d069f984ccaaa5079c15db1e  output/test_getdamage_local.bdamage.tsv
 4d873978c71253715a92e2147b375ae3  output/test_getdamage_local.stat
-443b35425bc868259fde18dbe86011e3  output/test_lca.bdamage
+ed38600c113cd6e4d8ebc141bc1d15c8  output/test_lca.bdamage
 # d4532cede0b424946f92559b2e737899  output/test_lca.lca##this has been commented out because eithput is random between reqad and the reverse complement
 a585dfdbfde3924f8ea97c38f76ae346  output/test_lca.stat
 eaa8bb5f32aa0ef05bcf923d0c2bd711  output/test_lca_taxa.uglyprint.mismatch

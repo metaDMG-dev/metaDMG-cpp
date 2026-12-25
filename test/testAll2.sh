@@ -506,6 +506,47 @@ test_filter_bdamage() {
     assert_file_line_count output_data2_gd/filter_ref2.bdamage.tsv 11
 }
 
+test_bdamage_versions() {
+    # data/legacy_v0_local.bdamage.gz was written in the version 0 format (no magic,
+    # int32 alignment counts) from the same input as output/test_getdamage_local.
+    # Readers must give the same results for it as for the current version 1 file.
+    local legacy="data/legacy_v0_local.bdamage.gz"
+    local current="output/test_getdamage_local.bdamage.gz"
+    require_file "${legacy}" || return 0
+    require_file "${current}" || return 0
+
+    # Decompress to a file and read the start from there: under pipefail,
+    # head on a pipe can kill gunzip with SIGPIPE.
+    if ! gunzip -c "${current}" > output/bdamage_version_check.raw; then
+        mark_fail "Problem decompressing ${current}"
+    elif [[ "$(head -c 5 output/bdamage_version_check.raw)" != "bdam1" ]]; then
+        mark_fail "${current} does not start with the bdam1 magic"
+    fi
+    rm -f output/bdamage_version_check.raw
+
+    if ! "${PRG}" print "${legacy}" 1>output/legacy_v0_local.bdamage.tsv 2>>"${LOG}"; then
+        mark_fail "Problem running print on ${legacy}"
+    elif ! cmp -s output/legacy_v0_local.bdamage.tsv output/test_getdamage_local.bdamage.tsv; then
+        mark_fail "print gives different output for version 0 and version 1 bdamage"
+    fi
+
+    run_logged "Running dfit on version 0 bdamage" \
+        "${PRG}" dfit "${legacy}" --showfits 2 --nopt 2 --seed 12345 --out output/legacy_v0_local
+    run_logged "Running dfit on version 1 bdamage" \
+        "${PRG}" dfit "${current}" --showfits 2 --nopt 2 --seed 12345 --out output/current_v1_local
+    if ! cmp -s <(gunzip -c output/legacy_v0_local.dfit.gz) <(gunzip -c output/current_v1_local.dfit.gz); then
+        mark_fail "dfit gives different output for version 0 and version 1 bdamage"
+    fi
+
+    run_logged "Running filter_bdamage on version 0 bdamage" \
+        "${PRG}" filter_bdamage "${legacy}" --min_nalign 1 --out_prefix output/legacy_v0_filtered
+    if ! "${PRG}" print output/legacy_v0_filtered.bdamage.gz 1>output/legacy_v0_filtered.bdamage.tsv 2>>"${LOG}"; then
+        mark_fail "Problem running print on output/legacy_v0_filtered.bdamage.gz"
+    elif ! cmp -s output/legacy_v0_filtered.bdamage.tsv output/test_getdamage_local.bdamage.tsv; then
+        mark_fail "filter_bdamage changed the content of a version 0 bdamage file"
+    fi
+}
+
 test_compressbam() {
     local compressbam="../misc/compressbam"
     local header_all="output_compressbam/basic.all.header.sam"
@@ -703,6 +744,7 @@ main() {
     test_data2_getdamage
     test_best_as_filters
     test_filter_bdamage
+    test_bdamage_versions
     test_compressbam
     test_extract_reads
     validate_checksums

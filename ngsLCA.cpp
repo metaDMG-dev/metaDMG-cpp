@@ -181,7 +181,7 @@ float var(std::vector<float> &vec) {
 
 // int2int lcadist;
 typedef struct {
-    int nreads;
+    size_t nreads;
     std::vector<float> readlengths;
     std::vector<float> gccontents;
     std::vector<float> dustscores;
@@ -1070,7 +1070,7 @@ int main_lca(int argc, char **argv) {
         gzprintf(p->fp_lcadist,"taxid\tnreads\tmean_len\tvar_len\tmean_gc\tvar_gc\tmean_dust\tvar_dust\tmean_nspec\tvar_nspec\tlca\trank\n");
         for (std::map<int, lcatriplet>::iterator it = lcastat.begin(); it != lcastat.end(); it++) {
             lcatriplet tmp = it->second;
-            gzprintf(p->fp_lcadist, "%d\t%d\t%f\t%f\t%f\t%f\t%f\t%f\t%f\t%f",
+            gzprintf(p->fp_lcadist, "%d\t%zu\t%f\t%f\t%f\t%f\t%f\t%f\t%f\t%f",
                      it->first, tmp.nreads,
                      mean(tmp.readlengths), var(tmp.readlengths),
                      mean(tmp.gccontents), var(tmp.gccontents),

@@ -27,6 +27,86 @@ void my_bgzf_read(BGZF *what, void *the, size_t fuck ){
   }
 }
 
+const char BDAMAGE_MAGIC[8] = {'b', 'd', 'a', 'm', '1', '\0', '\0', '\0'};
+
+int bdamage_read_header(BGZF *fp, int *version, int *maxlength) {
+    char first[4];
+    if (bgzf_read(fp, first, 4) != 4) {
+        fprintf(stderr, "\t-> Error: could not read the bdamage header\n");
+        return -1;
+    }
+    if (memcmp(first, BDAMAGE_MAGIC, 4) == 0) {
+        char rest[4];
+        if (bgzf_read(fp, rest, 4) != 4) {
+            fprintf(stderr, "\t-> Error: could not read the bdamage header\n");
+            return -1;
+        }
+        if (memcmp(rest, BDAMAGE_MAGIC + 4, 4) != 0) {
+            fprintf(stderr, "\t-> Error: unsupported bdamage version '%.4s%.4s'; this metaDMG-cpp reads version 0 and 1\n", first, rest);
+            return -1;
+        }
+        int32_t ml;
+        if (bgzf_read(fp, &ml, sizeof(int32_t)) != sizeof(int32_t)) {
+            fprintf(stderr, "\t-> Error: could not read the bdamage header\n");
+            return -1;
+        }
+        *version = 1;
+        *maxlength = ml;
+    } else {
+        // version 0 has no magic: the first 4 bytes are MAXLENGTH
+        int32_t ml;
+        memcpy(&ml, first, sizeof(int32_t));
+        *version = 0;
+        *maxlength = ml;
+    }
+    if (*maxlength <= 0) {
+        fprintf(stderr, "\t-> Error: invalid number of positions in bdamage header: %d\n", *maxlength);
+        return -1;
+    }
+    return 0;
+}
+
+int bdamage_read_record_header(BGZF *fp, int version, int *id, size_t *nalign) {
+    int32_t rid;
+    ssize_t nread = bgzf_read(fp, &rid, sizeof(int32_t));
+    if (nread == 0)
+        return 0;
+    if (nread != sizeof(int32_t))
+        return -1;
+    if (version == 0) {
+        int32_t n;
+        if (bgzf_read(fp, &n, sizeof(int32_t)) != sizeof(int32_t) || n < 0)
+            return -1;
+        *nalign = (size_t)n;
+    } else {
+        int64_t n;
+        if (bgzf_read(fp, &n, sizeof(int64_t)) != sizeof(int64_t) || n < 0)
+            return -1;
+        *nalign = (size_t)n;
+    }
+    *id = rid;
+    return 1;
+}
+
+int bdamage_write_header(BGZF *fp, int maxlength) {
+    int32_t ml = maxlength;
+    if (bgzf_write(fp, BDAMAGE_MAGIC, sizeof(BDAMAGE_MAGIC)) != (ssize_t)sizeof(BDAMAGE_MAGIC))
+        return -1;
+    if (bgzf_write(fp, &ml, sizeof(int32_t)) != sizeof(int32_t))
+        return -1;
+    return 0;
+}
+
+int bdamage_write_record_header(BGZF *fp, int id, size_t nalign) {
+    int32_t rid = id;
+    int64_t n = (int64_t)nalign;
+    if (bgzf_write(fp, &rid, sizeof(int32_t)) != sizeof(int32_t))
+        return -1;
+    if (bgzf_write(fp, &n, sizeof(int64_t)) != sizeof(int64_t))
+        return -1;
+    return 0;
+}
+
 float **getmatrix(size_t x, size_t y) {
     float **ret = new float *[x];
     for (size_t i = 0; i < x; i++) {
@@ -411,26 +491,18 @@ void damage::bwrite(char *fname,int FLAT_OUT = 0) {
     snprintf(onam, 1024, "%s.bdamage.gz", fname);
     fprintf(stderr, "\t-> Will dump: \'%s\' this contains damage patterns for: %zu items\n", onam, assoc.size());
     BGZF *fp = my_bgzf_open(onam, nthreads);
-    my_bgzf_write(fp, &MAXLENGTH, sizeof(int));
+    if (bdamage_write_header(fp, MAXLENGTH) != 0) {
+        fprintf(stderr, "\t-> Problem writing to file\n");
+        exit(1);
+    }
 
-    int nalign_overflow_warnings = 0;
     for (std::map<int, triple>::iterator it = assoc.begin(); it != assoc.end(); it++) {
         if (it->second.nalign == 0)  // should never happen
             continue;
-        my_bgzf_write(fp, &it->first, sizeof(int));
-	// The bdamage format stores the alignment count as int32; clamp larger counts
-	int32_t nalign_out;
-	if (it->second.nalign > (size_t)std::numeric_limits<int32_t>::max()) {
-	  if (nalign_overflow_warnings < 3) {
-	    fprintf(stderr, "\t-> Warning: id %d has %zu alignments, more than the bdamage format can store; writing %d instead\n",
-		    it->first, it->second.nalign, std::numeric_limits<int32_t>::max());
-	    nalign_overflow_warnings++;
-	  }
-	  nalign_out = std::numeric_limits<int32_t>::max();
-	} else
-	  nalign_out = static_cast<int32_t>(it->second.nalign);
-
-        my_bgzf_write(fp, &nalign_out, sizeof(int));
+        if (bdamage_write_record_header(fp, it->first, it->second.nalign) != 0) {
+            fprintf(stderr, "\t-> Problem writing to file\n");
+            exit(1);
+        }
         for (int l = 0; l < MAXLENGTH; l++)
             my_bgzf_write(fp, it->second.mm5pF[l], sizeof(float) * 16);
 
@@ -627,8 +699,11 @@ std::map<int, double *> load_bdamage3(const char *fname, int howmany) {
 
     std::map<int, double *> retmap;
 
-    int printlength;
-    my_bgzf_read(bgfp, &printlength, sizeof(int));
+    int version, printlength;
+    if (bdamage_read_header(bgfp, &version, &printlength) != 0) {
+        fprintf(stderr, "\t-> Problem reading bdamage file: %s\n", infile);
+        exit(1);
+    }
 
     if (howmany > printlength) {
         fprintf(stderr, "\t-> Problem binary file has data for: %d positions, but you are requesting merge with: %d positions \n", printlength, howmany);
@@ -636,14 +711,14 @@ std::map<int, double *> load_bdamage3(const char *fname, int howmany) {
         exit(1);
     }
 
-    int ref_nreads[2];
-
+    int ref_id;
+    size_t ref_nal;
 
     while (1) {
-        int nread = bgzf_read(bgfp, ref_nreads, 2 * sizeof(int));
-        if (nread == 0)
+        int rc = bdamage_read_record_header(bgfp, version, &ref_id, &ref_nal);
+        if (rc == 0)
             break;
-        if(nread!=2 * sizeof(int)){
+        if (rc < 0) {
 	  fprintf(stderr,"\t-> Tralala file looks corrupt\n");
 	  exit(1);
 	}
@@ -653,7 +728,7 @@ std::map<int, double *> load_bdamage3(const char *fname, int howmany) {
             formap[i] = 0.0;
         //    fprintf(stderr,"formap: %p\n",formap);
         int incer = 0;
-        formap[incer++] = ref_nreads[1];
+        formap[incer++] = (double)ref_nal;
 	float data[16];
         for (int at = 0; at < printlength; at++) {
             my_bgzf_read(bgfp, data, sizeof(float) * 16);
@@ -706,7 +781,7 @@ std::map<int, double *> load_bdamage3(const char *fname, int howmany) {
         }
         for (int i = 0; 0 && i < 2 * howmany; i++)
             fprintf(stdout, "[%d] %f\n", i, formap[i]);
-        retmap[ref_nreads[0]] = formap;
+        retmap[ref_id] = formap;
     }
     //  exit(0);
     if (bgfp)
@@ -732,15 +807,20 @@ std::map<int, mydataD> load_bdamage_full(const char *fname, int &printlength) {
 
     std::map<int, mydataD> retmap;
     printlength = 0;
-    my_bgzf_read(bgfp, &printlength, sizeof(int));
+    int version;
+    if (bdamage_read_header(bgfp, &version, &printlength) != 0) {
+        fprintf(stderr, "\t-> Problem reading bdamage file: %s\n", infile);
+        exit(1);
+    }
 
-    int ref_nreads[2];
+    int ref_id;
+    size_t ref_nal;
 
     while (1) {
-        int nread = bgzf_read(bgfp, ref_nreads, 2 * sizeof(int));
-        if (nread == 0)
+        int rc = bdamage_read_record_header(bgfp, version, &ref_id, &ref_nal);
+        if (rc == 0)
             break;
-        if(nread!=2 * sizeof(int)){
+        if (rc < 0) {
 	  fprintf(stderr,"\t-> Tralala looks like a corrupt file\n");
 	  exit(1);
 	}
@@ -748,7 +828,7 @@ std::map<int, mydataD> load_bdamage_full(const char *fname, int &printlength) {
 	md.howmany = printlength;
         md.fwD = new double[16 * printlength];
         md.bwD = new double[16 * printlength];
-        md.nal = ref_nreads[1];
+        md.nal = ref_nal;
 
         float tmp[16];
         for (int i = 0; i < printlength; i++) {
@@ -762,7 +842,7 @@ std::map<int, mydataD> load_bdamage_full(const char *fname, int &printlength) {
             for (int ii = 0; ii < 16; ii++)
                 md.bwD[i * 16 + ii] = tmp[ii];
         }
-        retmap[ref_nreads[0]] = md;
+        retmap[ref_id] = md;
     }
 
     if (bgfp)
@@ -805,7 +885,7 @@ std::map<int, mydata2> load_lcastat(const char *fname,int skipfirstline,int *nst
         continue;
 
       mydata2 md;
-      md.nreads = atoi(tok);
+      md.nreads = strtoull(tok, NULL, 10);
 
       double values[8] = {0,0,0,0,0,0,0,0};
       int nvals = 0;
@@ -849,7 +929,7 @@ std::map<int, mydata2> load_lcastat(const char *fname,int skipfirstline,int *nst
       *nstat_dims = detected_dims;
     fprintf(stderr, "\t-> Done loading lcastat file It contains: %zu (stat_dims=%d)\n", retmap.size(), detected_dims);
     for (std::map<int, mydata2>::iterator it = retmap.begin(); 0 && it != retmap.end(); it++)
-        fprintf(stderr, "%d->(%d,%f,%f,%f,%f)\n", it->first, it->second.nreads, it->second.data[0], it->second.data[1], it->second.data[2], it->second.data[3]);
+        fprintf(stderr, "%d->(%zu,%f,%f,%f,%f)\n", it->first, it->second.nreads, it->second.data[0], it->second.data[1], it->second.data[2], it->second.data[3]);
 
     return retmap;
 }

@@ -191,6 +191,7 @@ UNIT_CPPFLAGS := -I.
 test/bin/test_dust_score:  shared.o
 test/bin/test_softclips:   profile.o
 test/bin/test_cigar_ops:   profile.o
+test/bin/test_bdamage_nalign64: profile.o
 test/bin/test_dfit_bounds: dfit_optim.o bfgs.o mrand.o
 # test_pmd_model includes main_pmd.cpp directly; let the linker drop unused code
 ifeq ($(shell uname -s),Darwin)

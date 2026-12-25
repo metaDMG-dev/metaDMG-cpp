@@ -67,7 +67,7 @@ typedef struct {
 } mydataD;
 
 typedef struct {
-    int nreads;  // number of reads (from the lca stat file)
+    size_t nreads;  // number of reads (from the lca stat file)
     double *data;
 } mydata2;
 
@@ -75,3 +75,17 @@ std::map<int, mydataD> load_bdamage_full(const char *fname, int &printlength);
 std::map<int, mydata2> load_lcastat(const char *fname,int skipfirstline,int *nstat_dims = NULL);
 void reconstructRefWithPosHTS(const bam1_t *b, std::pair<kstring_t *, std::vector<int> > &pp, char *reconstructedTemp);
 BGZF *my_bgzf_open(const char *name, int nthreads);
+
+// bdamage.gz file format (see doc/formats.tex)
+//  version 0: int32 MAXLENGTH, then per record int32 id, int32 nalign, float[16]*MAXLENGTH (5'), float[16]*MAXLENGTH (3')
+//  version 1: char[8] magic "bdam1\0\0\0", int32 MAXLENGTH, then per record int32 id, int64 nalign, float tables as version 0
+// The writer always writes version 1; the readers accept both.
+#define BDAMAGE_VERSION 1
+extern const char BDAMAGE_MAGIC[8];
+// Reads the file header. Returns 0 on success, -1 on a read error or an unsupported version.
+int bdamage_read_header(BGZF *fp, int *version, int *maxlength);
+// Reads the id and alignment count of the next record. Returns 1 if a record was read, 0 at end of file, -1 if the file is truncated or corrupt.
+int bdamage_read_record_header(BGZF *fp, int version, int *id, size_t *nalign);
+// Write a version 1 header or record header. Return 0 on success, -1 on a write error.
+int bdamage_write_header(BGZF *fp, int maxlength);
+int bdamage_write_record_header(BGZF *fp, int id, size_t nalign);

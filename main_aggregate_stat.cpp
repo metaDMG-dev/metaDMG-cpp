@@ -43,60 +43,8 @@ int helppage_aggregate(FILE *fp){
 
   return 0;
 }
-/*
-void to_root(int from,int to,std::map<int,mydata2> &stats,int2int &parent,int nreads){
-  //  fprintf(stderr,"from: %d to: %d nreads:%d\n",from,to,nreads);
-  mydata2 &md1 = stats.find(from)->second;
-  
-  std::map<int,mydata2>::iterator it=stats.find(to);
-  if(it==stats.end()){
-    mydata2 mdmis;
-    mdmis.nreads = md1.nreads;
-
-    mdmis.data = new double[4];
-    for(int iii=0;iii<4;iii++)
-      mdmis.data[iii] = md1.data[iii];
-
-    stats[to] = mdmis;
-  }
-  else{
-    mydata2 &md2 = stats.find(to)->second;
-    md2.data[0] = ((double) md1.data[0]*md1.nreads+md2.data[0]*md2.nreads)/((double) md1.nreads+md2.nreads); //weighted mean of read length
-    md2.data[2] = ((double) md1.data[2]*md1.nreads+md2.data[2]*md2.nreads)/((double) md1.nreads+md2.nreads); //weighted mean of gc
-
-#if 0
-    double variance1,variance2;
-    int nreads1, nreads2;
-#endif
-    if(((double) md1.nreads+md2.nreads)>2){//pooled variance of length and GC
-$if 0
-    variance1 = ((double) md1.nreads-1)*md1.data[1];
-      nreads1 += md1.nreads;
-      variance2 = ((double) md2.nreads-1)*md2.data[1];
-      nreads2 += md2.nreads;
-      md2.data[1] = (variance1 + variance2) / (nreads1 + nreads2 - 2);
-      md2.data[3] = (variance1 + variance2) / (nreads1 + nreads2 - 2);
-      #endif
-      md2.data[1] = (((double) md1.nreads-1)*md1.data[1]+((double) md2.nreads-1)*md2.data[1])/((double)md1.nreads+md2.nreads-2);
-      md2.data[3] = (((double) md1.nreads-1)*md1.data[3]+((double) md2.nreads-1)*md2.data[3])/((double)md1.nreads+md2.nreads-2);;
-    }
-    else{
-      md2.data[1] = md2.data[1];
-      md2.data[3] = md2.data[3];
-    }
-
-    md2.nreads += nreads;
-  }
-
-  int newto = parent.find(to)->second;
-  
-  if(newto!=to)
-    to_root(to,newto,stats,parent,nreads);
-  
-}
-*/
-static void merge_mean_var_pairs(double *dst,int old_nreads,const double *src,int src_nreads,int nstats){
-  int new_nreads = old_nreads + src_nreads;
+static void merge_mean_var_pairs(double *dst,size_t old_nreads,const double *src,size_t src_nreads,int nstats){
+  size_t new_nreads = old_nreads + src_nreads;
   for(int i=0;i+1<nstats;i+=2){
     double old_mean = dst[i];
     double old_var  = dst[i+1];
@@ -124,7 +72,7 @@ static void merge_mean_var_pairs(double *dst,int old_nreads,const double *src,in
   }
 }
 
-void to_root(int from,int to,std::map<int,mydata2> &stats,int2int &parent,int src_nreads,double *src_data,int nstats){
+void to_root(int from,int to,std::map<int,mydata2> &stats,int2int &parent,size_t src_nreads,double *src_data,int nstats){
   // fprintf(stderr,"from: %d to: %d src_nreads:%d\n",from,to,src_nreads);
 
   std::map<int,mydata2>::iterator it=stats.find(to);
@@ -141,7 +89,7 @@ void to_root(int from,int to,std::map<int,mydata2> &stats,int2int &parent,int sr
   else{
     mydata2 &md2 = stats.find(to)->second;
 
-    int old_nreads = md2.nreads;
+    size_t old_nreads = md2.nreads;
     merge_mean_var_pairs(md2.data, old_nreads, src_data, src_nreads, nstats);
 
     md2.nreads += src_nreads;
@@ -336,7 +284,7 @@ static void write_rlens(const char *fname, const rlensmap_t &rlens){
 }
 
 void aggr_stat3000(std::map<int, mydata2> &stats,int2int &parent,int nstats){
-  std::map<int,int> dasmap;
+  std::map<int,size_t> dasmap;
   std::map<int,double *> datamap;
 
   for(std::map<int,mydata2>::iterator it = stats.begin();it!=stats.end();it++){
@@ -347,7 +295,7 @@ void aggr_stat3000(std::map<int, mydata2> &stats,int2int &parent,int nstats){
       datamap[it->first][i] = it->second.data[i];
   }
 
-  for(std::map<int,int>::iterator itt=dasmap.begin();itt!=dasmap.end();itt++){
+  for(std::map<int,size_t>::iterator itt=dasmap.begin();itt!=dasmap.end();itt++){
     int focal_taxid = itt->first;
     int2int::iterator it = parent.find(focal_taxid);
     if (it == parent.end()) {
@@ -513,11 +461,11 @@ int main_aggregate(int argc, char **argv) {
     for (std::map<int, mydata2>::iterator it = stats.begin(); it != stats.end(); it++) {
       std::map<int, mydataD>::iterator itold = retmap.find(it->first);
       std::map<int, char*>::iterator itchar = dfit_int_char.find(it->first);
-        int nalign = -1;
+        long long nalign = -1;  // -1: id not found in the bdamage file
         if (itold == retmap.end()) {
             fprintf(stderr, "\t-> Problem finding taxid: %d\n", it->first);
         } else
-            nalign = itold->second.nal;
+            nalign = (long long)itold->second.nal;
         char *myrank = NULL;
         char *myname = NULL;
         if (it->second.nreads > 0) {
@@ -529,7 +477,7 @@ int main_aggregate(int argc, char **argv) {
                 myname = itc->second;
             const char *safe_name = myname ? myname : "NA";
             const char *safe_rank = myrank ? myrank : "NA";
-            ksprintf(kstr, "%d\t\"%s\"\t\"%s\"\t%d\t%d\t%f\t%f\t%f\t%f", it->first, safe_name, safe_rank, nalign, it->second.nreads, it->second.data[0], it->second.data[1], it->second.data[2], it->second.data[3]);
+            ksprintf(kstr, "%d\t\"%s\"\t\"%s\"\t%lld\t%zu\t%f\t%f\t%f\t%f", it->first, safe_name, safe_rank, nalign, it->second.nreads, it->second.data[0], it->second.data[1], it->second.data[2], it->second.data[3]);
             if(stat_dims>=8)
               ksprintf(kstr,"\t%f\t%f\t%f\t%f",it->second.data[4],it->second.data[5],it->second.data[6],it->second.data[7]);
 	    if(child.size()>0)
